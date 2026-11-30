@@ -26,6 +26,10 @@ RUN --mount=type=cache,id=cargo-$TARGETARCH,target=/usr/local/cargo/registry \
     && cp "/src/target/$target/release/gatewayd" /usr/local/bin/gatewayd
 
 FROM debian:bookworm-slim
+# The debian:bookworm-slim tag can lag behind bookworm-security fixes.
+RUN apt-get update \
+    && apt-get upgrade -y \
+    && rm -rf /var/lib/apt/lists/*
 # The platform trust store a dialable backend verifies its upstream
 # against by default.
 COPY --from=builder /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt

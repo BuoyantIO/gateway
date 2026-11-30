@@ -26,6 +26,10 @@ RUN --mount=type=cache,id=cargo-$TARGETARCH,target=/usr/local/cargo/registry \
     && cp "/src/target/$target/release/gateway-cp" /usr/local/bin/gateway-cp
 
 FROM debian:bookworm-slim
+# The debian:bookworm-slim tag can lag behind bookworm-security fixes.
+RUN apt-get update \
+    && apt-get upgrade -y \
+    && rm -rf /var/lib/apt/lists/*
 COPY --from=builder /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
 COPY --from=builder /usr/local/bin/gateway-cp /usr/local/bin/gateway-cp
 EXPOSE 8443
