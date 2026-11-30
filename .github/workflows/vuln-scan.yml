@@ -25,8 +25,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
-      - uses: anchore/scan-action@27805bf3b4e84b4a5c980df22ed233c00390a439
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: anchore/scan-action@11983a512817154c80a9db660c1a184be7513ed6
         with:
           path: .
           output-format: table
@@ -40,8 +40,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
-      - uses: taiki-e/install-action@5488ac5a951645ce95062214902ac4b6bc1a1037
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83
         with:
           tool: cargo-audit
       # Called directly so the cargo proxy doesn't install the pinned
@@ -62,10 +62,10 @@ jobs:
     # Cold image build, as in release.yml's build.
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
-      - uses: extractions/setup-just@dd310ad5a97d8e7b41793f8ef055398d51ad4de6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3
       - run: just ${{ matrix.recipe }}
-      - uses: anchore/scan-action@27805bf3b4e84b4a5c980df22ed233c00390a439
+      - uses: anchore/scan-action@11983a512817154c80a9db660c1a184be7513ed6
         with:
           image: ${{ matrix.image }}
           output-format: table
