@@ -95,7 +95,7 @@ async fn a_binding_with_no_refs_is_rejected_on_status() -> Result<()> {
 /// The whole pattern end to end: a route references a kind the
 /// gateway has no schema for, the binding answers for it, and the
 /// request serves through the binding's Service with the binding's
-/// extension in the chain.
+/// extension last in the chain.
 #[tokio::test(flavor = "current_thread")]
 #[ignore = "requires kind cluster — run via `just test-e2e`"]
 async fn a_claimed_ref_serves_traffic_through_the_binding() -> Result<()> {
@@ -108,14 +108,29 @@ async fn a_claimed_ref_serves_traffic_through_the_binding() -> Result<()> {
     let addr = gateway_address(client, ns, "gw").await?;
 
     // The echo reflects request headers `x-test-*` back as
-    // `x-echo-*`, so the added header proves the extension ran.
+    // `x-echo-*`. The added header proves the binding's extension
+    // ran. Both extensions set `x-test-order`, so the value that the
+    // echo reflects names the one that ran last.
     apply_extension(
         client,
         &extension(
             ns,
             "mark",
             "request_header_modifier",
-            json!({ "add": [{ "name": "x-test-bound", "value": "via-binding" }] }),
+            json!({
+                "add": [{ "name": "x-test-bound", "value": "via-binding" }],
+                "set": [{ "name": "x-test-order", "value": "binding" }],
+            }),
+        ),
+    )
+    .await?;
+    apply_extension(
+        client,
+        &extension(
+            ns,
+            "route-mark",
+            "request_header_modifier",
+            json!({ "set": [{ "name": "x-test-order", "value": "route" }] }),
         ),
     )
     .await?;
@@ -129,6 +144,7 @@ async fn a_claimed_ref_serves_traffic_through_the_binding() -> Result<()> {
         &http_route(ns, "gw", "route")
             .hostnames(["app.example"])
             .path_prefix("/")
+            .filter_extension_ref("route-mark")
             .foreign_backend(CLAIM.0, CLAIM.1, CLAIM.2)
             .build(),
     )
@@ -138,7 +154,12 @@ async fn a_claimed_ref_serves_traffic_through_the_binding() -> Result<()> {
     assert_eq!(
         resp.headers().get("x-echo-bound").unwrap(),
         "via-binding",
-        "the binding's extension must run ahead of the rule"
+        "the binding's extension must run"
+    );
+    assert_eq!(
+        resp.headers().get("x-echo-order").unwrap(),
+        "binding",
+        "the binding's extension must run after the rule's own filters"
     );
     Ok(())
 }
@@ -256,7 +277,7 @@ async fn a_cross_namespace_extension_serves_only_with_its_consent() -> Result<()
     assert_eq!(
         resp.headers().get("x-echo-bound").unwrap(),
         "via-other-ns",
-        "the admitted extension must run ahead of the rule"
+        "the admitted extension must run"
     );
     Ok(())
 }
