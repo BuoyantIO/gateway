@@ -1010,7 +1010,7 @@ pub async fn apply_gateway_backend(client: &Client, object: &GatewayBackend) -> 
 
 /// A `BackendBinding` claiming `(group, kind, name)`, resolving to
 /// one Service ref per `(name, service, port)` entry, with
-/// `extensions` prepended to using rules, each a bare name or
+/// `extensions` appended to using rules, each a bare name or
 /// `namespace/name`. Empty `refs` builds the
 /// spec the control plane rejects with `NoBackendRefs`.
 pub fn backend_binding(

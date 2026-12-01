@@ -173,20 +173,20 @@ pub struct RouteResolution<'a> {
     /// order. A claimed foreign ref contributes one entry per ref of
     /// the binding that claims it, at the foreign ref's position.
     pub rule_backends: Vec<Vec<BackendResolution<'a>>>,
-    /// Extensions prepended per rule, in rule order: the extension
+    /// Binding extensions per rule, in rule order: the extension
     /// chains of the bindings whose claims the rule's refs matched.
-    /// Emitted ahead of the rule's own filters.
-    pub rule_prepends: Vec<Vec<PrependedExtension>>,
+    /// Emitted after the rule's own filters.
+    pub rule_binding_extensions: Vec<Vec<BindingExtension>>,
     /// The route's `extensionRef` filters plus the extensions of
     /// every binding it resolves through, deduped by
     /// (namespace, name).
     pub extensions: Vec<ExtRef<'a>>,
 }
 
-/// One extension a binding prepends to a using rule's filter chain.
+/// One extension a binding appends to a using rule's filter chain.
 /// The namespace is the binding's, not the route's.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct PrependedExtension {
+pub struct BindingExtension {
     pub namespace: String,
     pub name: String,
 }
@@ -784,7 +784,7 @@ fn resolve_route_parent<'a>(
     backend_bindings: &[BackendBindingResolution<'a>],
     bindings_by_claim: &HashMap<(&str, &str, &str, &str), Vec<usize>>,
 ) -> RouteResolution<'a> {
-    let (rule_backends, rule_prepends) = resolve_rule_backends(
+    let (rule_backends, rule_binding_extensions) = resolve_rule_backends(
         hr,
         route_ns,
         services_by_id,
@@ -795,12 +795,12 @@ fn resolve_route_parent<'a>(
     );
     let mut extensions = resolve_route_extensions(hr, route_ns, extensions_by_id);
     // The bindings' extensions join the route's own so their objects
-    // are emitted; the per-rule prepend lists carry the ordering.
+    // are emitted; the per-rule lists carry the ordering.
     let mut seen: std::collections::HashSet<(String, String)> = extensions
         .iter()
         .map(|e| (e.namespace.clone(), e.name.clone()))
         .collect();
-    for p in rule_prepends.iter().flatten() {
+    for p in rule_binding_extensions.iter().flatten() {
         if seen.insert((p.namespace.clone(), p.name.clone())) {
             extensions.push(ExtRef {
                 namespace: p.namespace.clone(),
@@ -822,7 +822,7 @@ fn resolve_route_parent<'a>(
             outcome: RouteParentOutcome::NoMatchingParent,
             edges: Vec::new(),
             rule_backends,
-            rule_prepends,
+            rule_binding_extensions,
             extensions,
         };
     };
@@ -890,7 +890,7 @@ fn resolve_route_parent<'a>(
         outcome,
         edges,
         rule_backends,
-        rule_prepends,
+        rule_binding_extensions,
         extensions,
     }
 }
@@ -929,7 +929,7 @@ fn resolve_route_extensions<'a>(
 
 /// Resolve every rule's backendRefs, substituting claimed foreign
 /// refs through their bindings. Returns the per-rule resolutions and
-/// the per-rule extension prepend lists the substitutions brought
+/// the per-rule binding extension lists that the substitutions brought
 /// with them.
 fn resolve_rule_backends<'a>(
     hr: &'a HttpRoute,
@@ -939,20 +939,17 @@ fn resolve_rule_backends<'a>(
     dialables_by_id: &HashMap<(&str, &str), usize>,
     backend_bindings: &[BackendBindingResolution<'a>],
     bindings_by_claim: &HashMap<(&str, &str, &str, &str), Vec<usize>>,
-) -> (
-    Vec<Vec<BackendResolution<'a>>>,
-    Vec<Vec<PrependedExtension>>,
-) {
+) -> (Vec<Vec<BackendResolution<'a>>>, Vec<Vec<BindingExtension>>) {
     let mut rule_backends = Vec::new();
-    let mut rule_prepends = Vec::new();
+    let mut rule_binding_extensions = Vec::new();
     for rule in hr.spec.rules.as_deref().unwrap_or(&[]) {
         let mut backends: Vec<BackendResolution<'a>> = Vec::new();
-        let mut prepends: Vec<PrependedExtension> = Vec::new();
+        let mut binding_extensions: Vec<BindingExtension> = Vec::new();
         for br in rule.backend_refs.as_deref().unwrap_or(&[]) {
             if let Some(binding) =
                 claimed_binding(br, route_ns, backend_bindings, bindings_by_claim)
             {
-                substitute_ref(br, binding, &mut backends, &mut prepends);
+                substitute_ref(br, binding, &mut backends, &mut binding_extensions);
                 continue;
             }
             backends.push(BackendResolution {
@@ -969,9 +966,9 @@ fn resolve_rule_backends<'a>(
             });
         }
         rule_backends.push(backends);
-        rule_prepends.push(prepends);
+        rule_binding_extensions.push(binding_extensions);
     }
-    (rule_backends, rule_prepends)
+    (rule_backends, rule_binding_extensions)
 }
 
 /// The one binding a foreign-kind ref resolves through: its claim
@@ -1005,7 +1002,7 @@ fn substitute_ref<'a>(
     br: &'a HttpRouteRulesBackendRefs,
     binding: &BackendBindingResolution<'a>,
     backends: &mut Vec<BackendResolution<'a>>,
-    prepends: &mut Vec<PrependedExtension>,
+    binding_extensions: &mut Vec<BindingExtension>,
 ) {
     let BackendBindingOutcome::Accepted { refs } = &binding.outcome else {
         return;
@@ -1023,15 +1020,15 @@ fn substitute_ref<'a>(
         });
     }
     for ext in &binding.object.spec.extensions {
-        let entry = PrependedExtension {
+        let entry = BindingExtension {
             namespace: ext
                 .namespace
                 .clone()
                 .unwrap_or_else(|| binding.namespace.clone()),
             name: ext.name.clone(),
         };
-        if !prepends.contains(&entry) {
-            prepends.push(entry);
+        if !binding_extensions.contains(&entry) {
+            binding_extensions.push(entry);
         }
     }
 }
@@ -3352,7 +3349,7 @@ mod tests {
     }
 
     #[test]
-    fn an_extension_admitting_all_namespaces_is_prepended_from_its_own() {
+    fn an_extension_admitting_all_namespaces_is_appended_from_its_own() {
         let s = cross_namespace_state(Some(extension(
             "kinference",
             "picker",
@@ -3365,8 +3362,8 @@ mod tests {
             BackendBindingOutcome::Accepted { .. }
         ));
         assert_eq!(
-            r.routes[0].rule_prepends[0],
-            vec![PrependedExtension {
+            r.routes[0].rule_binding_extensions[0],
+            vec![BindingExtension {
                 namespace: "kinference".into(),
                 name: "picker".into(),
             }]
@@ -3408,9 +3405,9 @@ mod tests {
             "the claimed ref answers 500 rather than routing without the extension"
         );
         assert!(
-            r.routes[0].rule_prepends[0].is_empty(),
+            r.routes[0].rule_binding_extensions[0].is_empty(),
             "{:?}",
-            r.routes[0].rule_prepends[0]
+            r.routes[0].rule_binding_extensions[0]
         );
         assert!(
             r.routes[0].extensions.is_empty(),
@@ -3729,8 +3726,8 @@ mod tests {
         );
 
         assert_eq!(
-            r.routes[0].rule_prepends[0],
-            vec![PrependedExtension {
+            r.routes[0].rule_binding_extensions[0],
+            vec![BindingExtension {
                 namespace: "demo".into(),
                 name: "picker".into(),
             }]
