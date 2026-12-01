@@ -343,7 +343,7 @@ fn emit_routes_under_edge(
         // binding coming or going never renames a synthesized
         // extension.
         let mut filters: Vec<pb::HttpFilter> = route
-            .rule_prepends
+            .rule_binding_extensions
             .get(rule_idx)
             .map_or_default(Vec::as_slice)
             .iter()
