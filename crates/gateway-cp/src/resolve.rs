@@ -175,7 +175,7 @@ pub struct RouteResolution<'a> {
     pub rule_backends: Vec<Vec<BackendResolution<'a>>>,
     /// Binding extensions per rule, in rule order: the extension
     /// chains of the bindings whose claims the rule's refs matched.
-    /// Emitted ahead of the rule's own filters.
+    /// Emitted after the rule's own filters.
     pub rule_binding_extensions: Vec<Vec<BindingExtension>>,
     /// The route's `extensionRef` filters plus the extensions of
     /// every binding it resolves through, deduped by
@@ -183,7 +183,7 @@ pub struct RouteResolution<'a> {
     pub extensions: Vec<ExtRef<'a>>,
 }
 
-/// One extension a binding prepends to a using rule's filter chain.
+/// One extension a binding appends to a using rule's filter chain.
 /// The namespace is the binding's, not the route's.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BindingExtension {
@@ -3349,7 +3349,7 @@ mod tests {
     }
 
     #[test]
-    fn an_extension_admitting_all_namespaces_is_prepended_from_its_own() {
+    fn an_extension_admitting_all_namespaces_is_appended_from_its_own() {
         let s = cross_namespace_state(Some(extension(
             "kinference",
             "picker",

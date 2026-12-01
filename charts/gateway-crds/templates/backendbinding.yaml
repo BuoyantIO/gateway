@@ -98,7 +98,7 @@ spec:
                             maximum: 65535
                 extensions:
                   description: >-
-                    Extension objects prepended in order to the filter
+                    Extension objects appended in order to the filter
                     chain of any rule whose ref this binding claims.
                   type: array
                   items:

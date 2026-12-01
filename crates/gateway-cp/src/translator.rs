@@ -338,37 +338,37 @@ fn emit_routes_under_edge(
                 .collect()
         });
 
-        // Binding-prepended extensions run ahead of the rule's own
-        // filters. `filter_idx` stays the position in the spec, so a
-        // binding coming or going never renames a synthesized
-        // extension.
-        let mut filters: Vec<pb::HttpFilter> = route
-            .rule_binding_extensions
-            .get(rule_idx)
-            .map_or_default(Vec::as_slice)
+        // Binding extensions run after the rule's own filters, so a
+        // binding's selector reads the request that the route's filters
+        // produced. `filter_idx` is the position in the spec.
+        let mut filters: Vec<pb::HttpFilter> = rule
+            .filters
+            .as_deref()
+            .unwrap_or(&[])
             .iter()
-            .map(|p| pb::HttpFilter {
-                kind: Some(pb::http_filter::Kind::ExtensionRef(pb::ExtensionRef {
-                    name: p.name.clone(),
-                    namespace: p.namespace.clone(),
-                })),
+            .enumerate()
+            .filter_map(|(filter_idx, f)| {
+                translate_filter(
+                    f,
+                    route.route_ns,
+                    route.route_name,
+                    rule_idx,
+                    filter_idx,
+                    &mut snapshot.extensions,
+                )
             })
             .collect();
         filters.extend(
-            rule.filters
-                .as_deref()
-                .unwrap_or(&[])
+            route
+                .rule_binding_extensions
+                .get(rule_idx)
+                .map_or_default(Vec::as_slice)
                 .iter()
-                .enumerate()
-                .filter_map(|(filter_idx, f)| {
-                    translate_filter(
-                        f,
-                        route.route_ns,
-                        route.route_name,
-                        rule_idx,
-                        filter_idx,
-                        &mut snapshot.extensions,
-                    )
+                .map(|p| pb::HttpFilter {
+                    kind: Some(pb::http_filter::Kind::ExtensionRef(pb::ExtensionRef {
+                        name: p.name.clone(),
+                        namespace: p.namespace.clone(),
+                    })),
                 }),
         );
 
@@ -3902,7 +3902,7 @@ mod tests {
     }
 
     #[test]
-    fn binding_extensions_prepend_without_renaming_synthesized_filters() {
+    fn binding_extensions_run_after_the_rules_own_filters() {
         let mut state = binding_state(vec![http_route(
             "demo",
             "r",
@@ -3937,8 +3937,8 @@ mod tests {
             .collect();
         assert_eq!(
             names,
-            vec!["picker", "r~r0~f0", "user"],
-            "prepended first; spec filters keep their positional names"
+            vec!["r~r0~f0", "user", "picker"],
+            "the rule's own filters first, the binding's extensions last"
         );
     }
 

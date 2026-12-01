@@ -284,7 +284,7 @@ pub struct GatewayBackendStatus {
 /// schema for. The controller owning that kind writes a
 /// `BackendBinding` claiming the ref's (group, kind, name); the
 /// gateway substitutes the binding's own backendRefs — native kinds
-/// only — for the foreign ref, and prepends the binding's extensions
+/// only — for the foreign ref, and appends the binding's extensions
 /// to the using rule's filter chain. The claimed object is never
 /// read and need not exist.
 #[derive(CustomResource, Clone, Debug, Deserialize, Serialize, JsonSchema)]
@@ -303,13 +303,13 @@ pub struct BackendBindingSpec {
     pub claim: Claim,
     /// What the claimed ref resolves to.
     pub backend_refs: Vec<BindingBackendRef>,
-    /// `Extension` objects prepended in order to the filter chain of
+    /// `Extension` objects appended in order to the filter chain of
     /// any rule whose ref this binding claims.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub extensions: Vec<ExtensionReference>,
 }
 
-/// An `Extension` a binding prepends.
+/// An `Extension` a binding appends.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize, JsonSchema)]
 pub struct ExtensionReference {
     pub name: String,
